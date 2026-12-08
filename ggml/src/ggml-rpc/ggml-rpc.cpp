@@ -3032,6 +3032,7 @@ static const struct ggml_backend_device_i ggml_backend_rpc_device_i = {
 struct ggml_backend_rpc_reg_context {
     std::string                     name;
     std::vector<ggml_backend_dev_t> devices;
+    std::shared_ptr<rpc_dispatcher> dispatcher;
 };
 
 static const char * ggml_backend_rpc_reg_get_name(ggml_backend_reg_t reg) {
@@ -3247,6 +3248,11 @@ ggml_backend_reg_t ggml_backend_rpc_add_server(const char * endpoint) {
         LOG_DBG3("[%s] endpoint %s already registered\n", __func__, endpoint);
         return reg_map[endpoint];
     }
+    // hold a reference while the endpoint is registered, so that later get_dispatcher() calls reuse the connection
+    auto dispatcher = get_dispatcher(endpoint);
+    if (dispatcher == nullptr) {
+        return nullptr;
+    }
     uint32_t dev_count = ggml_backend_rpc_get_device_count(endpoint);
     LOG_DBG2("[%s] endpoint: %s, device count: %u\n", __func__, endpoint, dev_count);
     if (dev_count == 0) {
@@ -3254,6 +3260,7 @@ ggml_backend_reg_t ggml_backend_rpc_add_server(const char * endpoint) {
     }
     ggml_backend_rpc_reg_context * ctx = new ggml_backend_rpc_reg_context;
     ctx->name = "RPC[" + std::string(endpoint) + "]";
+    ctx->dispatcher = dispatcher;
     for (uint32_t ind = 0; ind < dev_count; ind++) {
         std::string dev_name = "RPC" + std::to_string(dev_id);
         std::string dev_desc = std::string(endpoint);

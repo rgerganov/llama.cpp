@@ -3,6 +3,14 @@ add_executable(${TARGET} rpc-server.cpp)
 target_link_libraries(${TARGET} PRIVATE ggml)
 target_compile_features(${TARGET} PRIVATE cxx_std_17)
 
+# the bench server uses the internal RPC transport, which is not exported from a backend module or a Windows DLL
+if (NOT GGML_BACKEND_DL AND NOT WIN32)
+    add_executable(ggml-rpc-bench rpc-bench.cpp)
+    target_link_libraries(ggml-rpc-bench PRIVATE ggml ggml-rpc)
+    target_include_directories(ggml-rpc-bench PRIVATE ${PROJECT_SOURCE_DIR}/ggml/src)
+    target_compile_features(ggml-rpc-bench PRIVATE cxx_std_17)
+endif()
+
 if (LLAMA_BUILD_TESTS AND UNIX AND NOT GGML_BACKEND_DL)
     add_executable(test-rpc-multi-server ${PROJECT_SOURCE_DIR}/tests/test-rpc-multi-server.cpp)
     target_link_libraries(test-rpc-multi-server PRIVATE ggml ggml-rpc)
@@ -22,4 +30,7 @@ endif()
 
 if(LLAMA_TOOLS_INSTALL)
     install(TARGETS ${TARGET} RUNTIME)
+    if (TARGET ggml-rpc-bench)
+        install(TARGETS ggml-rpc-bench RUNTIME)
+    endif()
 endif()

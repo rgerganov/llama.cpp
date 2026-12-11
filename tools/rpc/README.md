@@ -111,6 +111,61 @@ To force plain TCP without rebuilding, set `GGML_RPC_NO_RDMA` on either peer:
 $ GGML_RPC_NO_RDMA=1 bin/ggml-rpc-server
 ```
 
+### Benchmarking the transport
+
+`ggml-rpc-bench` measures the latency and throughput of the RPC backend between two hosts. Start it as a server on the remote host and as a client on the main host:
+
+```bash
+# remote host
+$ bin/ggml-rpc-bench server -H 0.0.0.0 -p 50052
+# main host
+$ bin/ggml-rpc-bench client -e 192.168.88.10:50052
+```
+
+The server answers only the few RPC commands the client needs and does not allocate device memory: received tensor data is dropped and read requests return a scratch buffer.
+The results therefore show the cost of the transport alone. The client uses the regular RPC backend, so it can also be pointed at a `ggml-rpc-server` to include the cost of the device copies.
+
+Latency is measured with `GET_DEVICE_MEMORY` round trips on two paths, with the time of each round trip reported as percentiles:
+
+- `raw socket` - the command is sent directly on a socket of its own, so the result shows the transport alone
+- `RPC backend` - the command is sent with the RPC backend API; this adds the hand-off to and from the dispatcher thread that every RPC call pays
+
+Throughput is measured with `SET_TENSOR` and `GET_TENSOR` for tensor sizes seen in real workloads: activations sent between pipeline stages in token generation and prompt processing, logits read back by the client, and a weight tensor sent at load time.
+The `transport` column shows whether the connection uses `TCP` or `RDMA`. Example output over loopback:
+
+```
+GET_DEVICE_MEMORY round trip:
+
+|        path | transport |     cmds/s |   min us |   p50 us |   p99 us |   max us |
+|  ---------- | --------: | ---------: | -------: | -------: | -------: | -------: |
+|  raw socket |       TCP |      90530 |     8.91 |    10.27 |    17.32 |   221.02 |
+| RPC backend |       TCP |      76386 |    11.42 |    12.51 |    19.70 |   692.62 |
+
+throughput:
+
+|       size |   SET Mbps |     SET us |   GET Mbps |     GET us | transport |
+| ---------: | ---------: | ---------: | ---------: | ---------: | --------: |
+|   8.00 KiB |     6266.4 |       10.5 |     5288.0 |       12.4 |       TCP |
+|  16.00 KiB |    12602.4 |       10.4 |    10025.7 |       13.1 |       TCP |
+|  32.00 KiB |    24499.6 |       10.7 |    19715.0 |       13.3 |       TCP |
+| 501.00 KiB |    90602.5 |       45.3 |   103303.0 |       39.7 |       TCP |
+|   4.00 MiB |   107163.2 |      313.1 |   121121.9 |      277.0 |       TCP |
+|   8.00 MiB |    96459.5 |      695.7 |   101945.2 |      658.3 |       TCP |
+|  16.00 MiB |    70756.5 |     1896.9 |    71570.3 |     1875.3 |       TCP |
+|  31.50 MiB |    67845.2 |     3894.8 |    57669.7 |     4582.0 |       TCP |
+```
+
+With a `ggml-rpc-server` as the server, the latency also includes the device memory query on the server side, e.g. `cudaMemGetInfo` for CUDA.
+
+Client options:
+
+- `-e, --endpoint HOST:PORT` - server endpoint (default: `127.0.0.1:50052`)
+- `-s, --sizes S1,S2,...` - tensor sizes in bytes, `K`/`M`/`G` suffixes allowed (e.g. `-s 16K,1M,64M`)
+- `-t, --time SECONDS` - minimum time for each test (default: `1`)
+- `--no-rdma` - force TCP; also accepted by the server
+
+`ggml-rpc-bench` is not built on Windows or with `GGML_BACKEND_DL=ON`.
+
 ### Troubleshooting
 
 The `GGML_RPC_DEBUG` environment variable controls the verbosity of the logs emitted by the RPC backend.

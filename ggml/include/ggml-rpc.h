@@ -25,6 +25,9 @@ GGML_BACKEND_API ggml_backend_buffer_type_t ggml_backend_rpc_buffer_type(const c
 
 GGML_BACKEND_API void ggml_backend_rpc_get_device_memory(const char * endpoint, uint32_t device, size_t * free, size_t * total);
 
+// transport of the connection to endpoint: "TCP" or "RDMA", NULL if it cannot connect
+GGML_BACKEND_API const char * ggml_backend_rpc_get_transport(const char * endpoint);
+
 GGML_BACKEND_API void ggml_backend_rpc_start_server(
         const char * endpoint,
         const char * cache_dir,

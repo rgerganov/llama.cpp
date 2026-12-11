@@ -712,6 +712,7 @@ public:
     void work();
 
     bool get_send_tensor_hash() const { return flags & RPC_DISPATCHER_FLAGS_SEND_TENSOR_HASH; }
+    const char * transport_name() const { return sock->transport_name(); }
 
     ~rpc_dispatcher();
 
@@ -1509,6 +1510,14 @@ void ggml_backend_rpc_get_device_memory(const char * endpoint, uint32_t device, 
              rpc_log_format_size(response.free_mem).c_str(), rpc_log_format_size(response.total_mem).c_str());
     *free = response.free_mem;
     *total = response.total_mem;
+}
+
+const char * ggml_backend_rpc_get_transport(const char * endpoint) {
+    auto dispatcher = get_dispatcher(endpoint);
+    if (dispatcher == nullptr) {
+        return nullptr;
+    }
+    return dispatcher->transport_name();
 }
 
 // RPC server-side implementation
